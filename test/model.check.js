@@ -120,6 +120,24 @@ var deep = cell({ prop_name: 'Deep', prop_level: 'node', prop_id: 'deep' }, [0, 
 group.children.push(deep); deep.parent = group;
 assert.strictEqual(sp.getContainerAncestor(deep), svc);
 
+// container at a level that cannot hold the shape: not the parent, no climbing
+// (specs §4.3) — a Node in a Tier in a Software System
+var pw = makePage('Wrong');
+var wSys  = pw.add(cell({ prop_name: 'WSys', prop_level: 'software-system', prop_id: 'wsys' }, [0, 0, 500, 500]));
+var wTier = pw.add(cell({ prop_name: 'WTier', prop_level: 'tier', prop_id: 'wtier' }, [10, 10, 200, 200]), wSys);
+var wNode = pw.add(cell({ prop_name: 'WNode', prop_level: 'node', prop_id: 'wnode' }, [10, 10, 20, 20]), wTier);
+var wPinned = pw.add(cell({ prop_name: 'WPinned', prop_level: 'node', prop_id: 'wpinned', prop_parent: 'ingestion' }, [40, 40, 20, 20]), wTier);
+var wOrg = pw.add(cell({ prop_name: 'WOrg', prop_level: 'organization', prop_id: 'worg' }, [300, 300, 20, 20]), wSys);
+var wNoLevel = pw.add(cell({ prop_name: 'WNoLevel' }, [70, 70, 20, 20]), wTier);
+assert.strictEqual(sp.getContainerAncestor(wNode), wTier);
+assert.strictEqual(sp.getParentContainer(wNode), null);
+assert.deepStrictEqual(sp.resolveParent(wNode), { source: null, id: null });           // not wsys
+assert.deepStrictEqual(sp.resolveParent(wPinned), { source: 'explicit', id: 'ingestion' });
+assert.deepStrictEqual(sp.resolveParent(wOrg), { source: null, id: null });
+assert.strictEqual(sp.getParentContainer(wNoLevel), wTier);                            // level unknown
+assert.strictEqual(sp.getParentContainer(wTier), wSys);                                // legal
+assert.deepStrictEqual(Object.keys(sp.getSyncProps(lone, wNode)).sort(), ['prop_id', 'prop_level', 'prop_name', 'prop_parent']);
+
 // missing props / complete source
 assert.deepStrictEqual(sp.getMissingProperties(cell({ prop_name: 'A' })), ['prop_id', 'prop_level']);
 assert.deepStrictEqual(sp.getMissingProperties(svc), []);

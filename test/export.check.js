@@ -167,7 +167,8 @@ a.shape('t2', 'T2', 'service', wf2);                                        // W
 var t3 = a.shape('t3', 'T3', 'service', wf2);
 a.edge(t1, t3);
 var lone = a.shape('lone', 'Lone', 'service');                              // HIER-001
-var badParent = a.shape('bp', 'BadParent', 'service', sys);                 // HIER-002 (service in system)
+var badParent = a.shape('bp', 'BadParent', 'service', null, { prop_parent: 'sys' }); // HIER-002 (service in system)
+a.shape('inn', 'Inside', 'service', sys);                                   // HIER-001: system cannot contain it
 var ref = a.shape('ref', 'Ref', 'service', null, { prop_parent: 'nowhere' }); // REF-001 (+ HIER-001)
 var c1 = a.shape('cy1', 'Cy1', 'workflow', null, { prop_parent: 'cy2' });  // HIER-002 + cycle
 var c2 = a.shape('cy2', 'Cy2', 'software-system', null, { prop_parent: 'cy1' });
@@ -198,6 +199,10 @@ assert(codes.indexOf('PP-005') === -1);
 var hier1 = m2.findings.filter(function(f) { return f.code === 'HIER-001' && f.message.indexOf('"lone"') !== -1; });
 assert.strictEqual(hier1.length, 1);
 assert(hier1[0].message.indexOf('Place it inside a Workflow or a Tier, or pick one in its Parent field.') !== -1, hier1[0].message);
+var hierIn = m2.findings.filter(function(f) { return f.code === 'HIER-001' && f.message.indexOf('"inn"') !== -1; });
+assert.strictEqual(hierIn.length, 1);
+assert(hierIn[0].message.indexOf('It is drawn inside Software System "Sys" on page "A", which cannot contain it.') !== -1, hierIn[0].message);
+assert(!m2.findings.some(function(f) { return f.code === 'HIER-002' && f.message.indexOf('"inn"') !== -1; }));
 var hier2 = m2.findings.filter(function(f) { return f.code === 'HIER-002' && f.message.indexOf('"bp"') !== -1; });
 assert.strictEqual(hier2.length, 1);
 assert(hier2[0].message.indexOf('A Service belongs inside a Workflow or a Tier.') !== -1, hier2[0].message);

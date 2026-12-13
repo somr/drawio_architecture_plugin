@@ -40,7 +40,7 @@ All data is stored as custom XML attributes on the cell's value, using DrawIO's 
 | `prop_name`            | Shapes & connectors | Shapes: yes. Connectors: no | string | Human-facing name. On connectors it is a display label only and is not exported. |
 | `prop_level`           | Shapes only         | yes      | string (enum)      | The level of the shape. One of the stored values in section 4.             |
 | `prop_description`     | Shapes & connectors | no       | string             | Free-text description.                                                      |
-| `prop_parent`          | Shapes only         | no       | string (an element id) | Explicit parent, used only when the shape is not inside an eligible container on its page (section 4.3). |
+| `prop_parent`          | Shapes only         | no       | string (an element id) | Explicit parent, used only when the shape is not inside an eligible container at a legal level on its page (section 4.3). |
 | `prop_technology`      | Node shapes only    | no       | string (registry key) | Technology of the node; a key of the Technology registry (section 19), e.g. `AWS_LAMBDA`. |
 | `prop_provisioning`    | Node shapes only    | no       | string (enum)      | One of `IAC`, `EXTERNAL`, `RUNTIME` (section 4.4).                          |
 | `prop_flow_lift`       | Connectors only     | no       | `"true"` or absent | Export a cross-level connector lifted to the common level of its ends (section 10.5.1). |
@@ -121,13 +121,14 @@ Cross-page sync and pre-fill (section 17) copy `prop_id`, so copies of a compone
 
 An element's parent (the `parent` exported for it) is resolved as follows:
 
-1. **Container.** If the shape lies inside an eligible shape in the draw.io model hierarchy, the parent is the **nearest eligible ancestor** (non-eligible intermediates such as plain groups, unnamed or ignored shapes are skipped). Its `prop_id` is the parent ID.
+1. **Container.** If the shape lies inside an eligible shape in the draw.io model hierarchy, and the **nearest eligible ancestor** (non-eligible intermediates such as plain groups, unnamed or ignored shapes are skipped) is at a level that is a legal parent for the shape's level (section 4), that ancestor is the parent. Its `prop_id` is the parent ID.
+   If the nearest eligible ancestor is at a level that cannot contain the shape (e.g. a Node drawn inside a Tier), it is **not** used as the parent, and resolution does **not** climb to the containers above it: it continues with step 2. (A shape with no valid Level keeps its nearest eligible ancestor.)
 2. **Explicit parent.** Otherwise, if the shape has `prop_parent`, that ID is the parent.
 3. **None.** Otherwise the element has no parent (correct only for Organizations).
 
-The explicit parent exists for pages that show a shape without its container — e.g. a page with only the Services of one Workflow. It is set with the **Parent** picker (section 5.1).
+The explicit parent exists for pages that show a shape without its container — e.g. a page with only the Services of one Workflow — and for shapes drawn inside a container at the wrong level, so they can be given their real parent without being moved. It is set with the **Parent** picker (section 5.1).
 
-- A container always wins over `prop_parent`. When a shape is re-parented into a container (section 7), any `prop_parent` on it is removed in the same transaction.
+- A container at a legal level always wins over `prop_parent`. When a shape is re-parented into a container (section 7), any `prop_parent` on it is removed in the same transaction.
 - When the same element appears on several pages, each page contributes the parent resolved there. They must agree; pages where no parent resolves do not count as a disagreement (section 10.4).
 - The parent's level must be legal for the child's level per section 4 (`HIER-002`), and parent links must not form a cycle (`HIER-004`). Both are checked at export (section 10.7).
 
@@ -175,10 +176,12 @@ Technology and Provisioning appear or hide as soon as Level changes. Switching a
 
 | Situation | Field shows |
 |---|---|
-| Shape is inside an eligible container | Read-only `ParentName (ParentLevel)` — the container. |
-| No container, Level is not Organization | A **dropdown**. First option `— no parent —`; then every element in the file (all pages, merged by ID) whose level is a legal parent for this shape's level (section 4), shown as `Name (Level) · id`, sorted by name. Selecting an option writes `prop_parent` (or removes it for `— no parent —`). A stored `prop_parent` that no longer resolves, or whose level is not legal, is shown as an extra selected option marked *(invalid)*. |
+| Shape is inside an eligible container at a legal level | Read-only `ParentName (ParentLevel)` — the container. |
+| No such container, Level is not Organization | A **dropdown**. First option `— no parent —`; then every element in the file (all pages, merged by ID) whose level is a legal parent for this shape's level (section 4), shown as `Name (Level) · id`, sorted by name. Selecting an option writes `prop_parent` (or removes it for `— no parent —`). A stored `prop_parent` that no longer resolves, or whose level is not legal, is shown as an extra selected option marked *(invalid)*. |
 | Level is Organization | Read-only `— no parent —` in grey. |
 | Level not set | Read-only `—`. |
+
+When the dropdown is shown because the shape is inside a container whose level cannot contain it (section 4.3), a note under it names that container: *Inside Tier "X", which cannot contain a Node — pick its parent here.*
 
 The read-only states carry a tooltip explaining why the field cannot be edited (inside a container: move the shape to change its parent; Organization: no parent; no Level: set a Level first).
 
@@ -640,7 +643,7 @@ Building the model produces a list of **findings**. Each finding has a severity,
 | `PP-003` | Error | Shapes of one element disagree on name, type, technology, provisioning or parent (10.4) | First page's value used. |
 | `PP-004` | Warning | Shapes of one element have different descriptions | First used. |
 | `REF-001` | Error | `prop_parent` refers to an ID that is not an exported element | `parent` omitted. |
-| `HIER-001` | Error | A non-Organization element has no parent. The message names the legal parent levels (section 4), e.g. for a Node: *Place it inside a Service or a Software System, or pick one in its Parent field.* | Exported without `parent`. |
+| `HIER-001` | Error | A non-Organization element has no parent. The message names the legal parent levels (section 4), e.g. for a Node: *Place it inside a Service or a Software System, or pick one in its Parent field.* When a shape of the element is drawn inside a container whose level cannot contain it (section 4.3), the message names that container and page, and links to that shape. | Exported without `parent`. |
 | `HIER-002` | Error | Parent's level is not a legal parent for the child's level (section 4). The message names the legal parent levels, e.g. *A Node belongs inside a Service or a Software System.* | Exported as is. |
 | `HIER-004` | Error | Parent links form a cycle | Exported as is; ordered last. |
 | `REF-003` | Error | Node technology is not a key of the registry | Exported as is. |
@@ -978,7 +981,7 @@ The Sync Preview Dialog shows:
 - **Cancel** closes the dialog without changes.
 - **Confirm** applies the checked writes, then closes the dialog.
 
-Properties copied by both sync buttons: ID, Name, Level and Description, plus Technology and Provisioning when the source is a `Node`, plus the explicit parent (`prop_parent`) when the source has one **and** the target is not inside an eligible container (section 4.3). Only non-empty source values are copied; a sync never blanks a property on the target. Description, Technology, Provisioning and parent do not count towards a shape being a complete source.
+Properties copied by both sync buttons: ID, Name, Level and Description, plus Technology and Provisioning when the source is a `Node`, plus the explicit parent (`prop_parent`) when the source has one **and** the target is not inside an eligible container at a legal level (section 4.3). Only non-empty source values are copied; a sync never blanks a property on the target. Description, Technology, Provisioning and parent do not count towards a shape being a complete source.
 
 If several group members are complete sources with different IDs, the group is skipped and listed at the top of the dialog as *"Not synced — conflicting IDs: …"*; the user resolves it by hand.
 

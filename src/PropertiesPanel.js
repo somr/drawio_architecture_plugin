@@ -49,6 +49,7 @@ function PropertiesPanel(ui, shapeProps) {
   // Properties tab elements
   this.fields = {};
   this.parentDisplay = null;
+  this.parentNote = null;
   this.parentRow = null;
   this.levelRow = null;
   this.unignoreBtn = null;
@@ -464,7 +465,7 @@ PropertiesPanel.prototype._buildFields = function(container) {
   self.nodeOnlyRows = [];
 
   // Parent row: read-only display (container / organization / no level) or
-  // the Parent picker (no container on this page) — specs §5.1.
+  // the Parent picker (no container at a legal level on this page) — §5.1.
   var parentRow = document.createElement('div');
   parentRow.style.marginBottom = '10px';
 
@@ -500,10 +501,17 @@ PropertiesPanel.prototype._buildFields = function(container) {
     self._updateParentDisplay(self.currentCell);
   });
 
+  // Shown under the picker when the shape is drawn inside a container at a
+  // level that cannot hold it (specs §5.1).
+  var parentNote = document.createElement('div');
+  parentNote.style.cssText = 'display:none;margin-top:3px;font-size:11px;color:#a15c00;';
+
   parentRow.appendChild(parentLabel);
   parentRow.appendChild(parentDisplay);
   parentRow.appendChild(parentSelect);
+  parentRow.appendChild(parentNote);
   container.appendChild(parentRow);
+  self.parentNote    = parentNote;
   self.parentDisplay = parentDisplay;
   self.parentSelect  = parentSelect;
   self.parentRow     = parentRow;
@@ -1394,16 +1402,18 @@ PropertiesPanel.prototype.populate = function(cell) {
 
 /**
  * Parent row (specs §5.1, §4.3):
- *   inside an eligible container → read-only container name
- *   Organization                 → read-only "— no parent —"
- *   no Level                     → read-only "—"
- *   otherwise                    → Parent picker (prop_parent)
+ *   inside a container at a legal level → read-only container name
+ *   Organization                        → read-only "— no parent —"
+ *   no Level                            → read-only "—"
+ *   otherwise                           → Parent picker (prop_parent); when
+ *     the enclosing container's level cannot hold this shape, a note says so
  */
 PropertiesPanel.prototype._updateParentDisplay = function(cell) {
   var sp    = this.shapeProps;
   var graph = this.ui.editor.graph;
   var level = sp.getProperty(cell, sp.PROP_LEVEL);
-  var container = sp.getContainerAncestor(cell);
+  var container = sp.getParentContainer(cell);
+  this.parentNote.style.display = 'none';
 
   if (container || !level || level === sp.ORGANIZATION_LEVEL) {
     this.parentSelect.style.display  = 'none';
@@ -1456,11 +1466,22 @@ PropertiesPanel.prototype._updateParentDisplay = function(cell) {
     ? 'The stored parent does not exist or cannot contain a ' + sp.getLevelLabel(level)
     : 'Parent of this shape when it is not drawn inside its container';
 
+  // Drawn inside a container whose level cannot hold this shape: the
+  // container is not used as the parent (specs §4.3) — say so.
+  var enclosing = sp.getContainerAncestor(cell);
+  if (enclosing) {
+    var encName = sp.getProperty(enclosing, sp.PROP_NAME) || graph.getLabel(enclosing) || '(unnamed)';
+    this.parentNote.textContent = 'Inside ' + sp.getLevelLabel(sp.getProperty(enclosing, sp.PROP_LEVEL)) +
+      ' "' + encName + '", which cannot contain a ' + sp.getLevelLabel(level) + ' — pick its parent here.';
+    this.parentNote.style.display = '';
+  }
+
   this.parentDisplay.style.display = 'none';
   select.style.display = '';
 };
 
 PropertiesPanel.prototype._showParentPlaceholder = function() {
+  this.parentNote.style.display    = 'none';
   this.parentSelect.style.display  = 'none';
   this.parentDisplay.style.display = '';
   this.parentDisplay.textContent = '—';

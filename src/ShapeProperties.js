@@ -233,14 +233,14 @@ function isCompleteSource(cell) {
 /**
  * Returns the properties copied by cross-page sync (specs §17.5): ID, Name,
  * Level, Description, the Node-only properties when the source is a Node, and
- * the explicit parent when the source has one and `target` is given and is not
- * inside an eligible container. Only non-empty values are included, so a sync
- * never blanks a property on the target.
+ * the explicit parent when the source has one and `target` is given and has
+ * no parent container (getParentContainer). Only non-empty values are
+ * included, so a sync never blanks a property on the target.
  */
 function getSyncProps(cell, target) {
   var keys = [PROP_ID, PROP_NAME, PROP_LEVEL, PROP_DESCRIPTION];
   if (getProperty(cell, PROP_LEVEL) === NODE_LEVEL) keys = keys.concat(NODE_ONLY_PROPS);
-  if (target && !getContainerAncestor(target)) keys.push(PROP_PARENT);
+  if (target && !getParentContainer(target)) keys.push(PROP_PARENT);
   var props = {};
   keys.forEach(function(key) {
     var val = getProperty(cell, key);
@@ -406,14 +406,29 @@ function getContainerAncestor(cell) {
 }
 
 /**
+ * The container that acts as the cell's parent: the nearest eligible ancestor
+ * (getContainerAncestor), but only when its level is a legal parent for the
+ * cell's level (specs §4.3). A container at the wrong level is not used, and
+ * the search does not climb past it: the Parent property decides instead.
+ * A cell without a valid Level keeps its container (legality is unknown).
+ */
+function getParentContainer(cell) {
+  var container = getContainerAncestor(cell);
+  if (!container) return null;
+  var level = getProperty(cell, PROP_LEVEL);
+  if (!isValidLevel(level)) return container;
+  return isLegalParent(level, getProperty(container, PROP_LEVEL)) ? container : null;
+}
+
+/**
  * The parent of the cell as the export sees it (specs §4.3):
- *   { source: 'container', id, cell }  – inside an eligible container
+ *   { source: 'container', id, cell }  – inside a container at a legal level
  *                                        (id may be null if it has none)
  *   { source: 'explicit',  id }        – prop_parent
  *   { source: null,        id: null }  – no parent
  */
 function resolveParent(cell) {
-  var container = getContainerAncestor(cell);
+  var container = getParentContainer(cell);
   if (container) {
     return { source: 'container', id: getProperty(container, PROP_ID), cell: container };
   }
@@ -1085,6 +1100,7 @@ module.exports = {
   isElement,
   isCompleteSource,
   getContainerAncestor,
+  getParentContainer,
   resolveParent,
   collectElements,
   getParentCandidates,

@@ -154,8 +154,21 @@ function buildModel(ui, sp, registry) {
         report('error', 'HIER-002', 'Organization "' + id + '" cannot have a parent (it has "' + el.parent + '").', at);
       }
     } else if (el.parent === undefined) {
-      report('error', 'HIER-001', sp.getLevelLabel(el.type) + ' "' + id + '" has no parent. Place it inside ' +
-             legalParents(el.type) + ', or pick one in its Parent field.', at);
+      // Drawn inside a container at a level that cannot hold it (not used as
+      // the parent, specs §4.3): name it, it is the usual cause.
+      var drawnIn = null;
+      el._occ.some(function(o) {
+        var c = sp.getContainerAncestor(o.cell);
+        if (c && !sp.getParentContainer(o.cell)) drawnIn = { o: o, cell: c };
+        return !!drawnIn;
+      });
+      var inside = drawnIn
+        ? ' It is drawn inside ' + sp.getLevelLabel(sp.getProperty(drawnIn.cell, sp.PROP_LEVEL)) + ' ' +
+          label(drawnIn.cell) + ' on page "' + drawnIn.o.pageName + '", which cannot contain it.'
+        : '';
+      report('error', 'HIER-001', sp.getLevelLabel(el.type) + ' "' + id + '" has no parent.' + inside +
+             ' Place it inside ' + legalParents(el.type) + ', or pick one in its Parent field.',
+             drawnIn ? [ref(drawnIn.o)] : at);
     } else if (!sp.isLegalParent(el.type, elements[el.parent].type)) {
       report('error', 'HIER-002', sp.getLevelLabel(elements[el.parent].type) + ' "' + el.parent +
              '" cannot contain ' + sp.getLevelLabel(el.type) + ' "' + id + '". A ' + sp.getLevelLabel(el.type) +

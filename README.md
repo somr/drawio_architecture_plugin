@@ -11,7 +11,7 @@ The panel is organised into three tabs: **Properties**, **Tags** and **Find**.
 #### Properties tab
 For a selected **shape**:
 
-- **Parent** — the container the shape sits in (read-only). When the shape is not drawn inside its container on this page, a **Parent picker** lists the elements of the whole file that may contain it.
+- **Parent** — the container the shape sits in (read-only). When the shape is not drawn inside its container on this page, or the container it sits in is at a level that cannot contain it (e.g. a Node inside a Tier), a **Parent picker** lists the elements of the whole file that may contain it — so a misplaced shape can be given its real parent without moving it.
 - **ID** — the element's stable, machine-facing identity (e.g. `ingestion-lambda`). Lowercase letters, digits, `-`, `_` and `.`; unique on the page. Renaming the shape never changes it.
 - **Name** — editable text field
 - **Level** — dropdown constrained to the architectural hierarchy (see below)
