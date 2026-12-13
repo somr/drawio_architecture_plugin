@@ -1,7 +1,7 @@
 'use strict';
 
 // Generated model page (specs §10.9): draws the merged architecture model as
-// a hierarchy tree on a dedicated page. The page is wiped and re-created on
+// a left-to-right hierarchy tree on a dedicated page. The page is wiped and re-created on
 // every run; its cells carry PROP_MODEL_VIEW, so the page is skipped by
 // forEachPage and never feeds back into the model.
 //
@@ -10,26 +10,39 @@
 
 var PAGE_NAME = 'Architecture Model';
 
-var BOX_W       = 180;
-var BOX_H       = 72;
-var H_GAP       = 30;    // between sibling subtrees
-var V_GAP       = 50;    // between a parent and its row of children
-var ROOT_GAP    = 80;    // between separate trees
-var STACK_INDENT = 24;   // stacked leaves are indented by this much
-var STACK_GAP   = 14;    // between stacked leaves
-var TOP         = 90;    // trees start below the title
+var BOX_W      = 180;
+var BOX_H      = 72;
+var COL_GAP    = 60;    // between level columns (the connector trunks run here)
+var ROW_GAP    = 14;    // between sibling rows
+var SYSTEM_GAP = 30;    // above a Software System (or Organization) that is not first among its siblings
+var ORG_GAP    = 70;    // between top-level trees; a separator rule runs in its middle
+var LABEL_H    = 24;    // the "Unplaced" heading below its rule
+var HEADER_Y   = 72;    // column headings, below the title
+var TOP        = 104;   // the tree starts below the column headings
+
+var COL_W = BOX_W + COL_GAP;
 
 /**
- * Lays out the elements (buildModel output) as a top-down forest.
- * Children follow the export order. A parent whose children are all leaves
- * gets them stacked vertically below it (org-chart style) to keep the tree
- * narrow. Elements whose parent is missing, and elements in a parent cycle,
- * start trees of their own.
+ * Lays out the elements (buildModel output) as a left-to-right forest: one
+ * column per level rank (Organization, Software System, Workflow / Tier,
+ * Service, Node), one row per leaf. A parent is top-aligned with its first
+ * child; the other children follow downwards, in export order. A child is
+ * never left of or in its parent's column (a wrong-level child moves right).
  *
- * Returns { boxes: [{el, x, y, w, h}], edges: [{from, to, stacked}], width, height }
- * with `from` / `to` being element IDs. Coordinates start at (0, 0).
+ * Organizations without a parent form the main section, one tree after the
+ * other, separated by an 'org' rule. Every other tree — an element whose
+ * parent is missing or unresolved, or a parent cycle — goes into a final
+ * 'unplaced' section below an 'unplaced' rule.
+ *
+ * rankOf(type) gives a level's rank (null when unknown).
+ *
+ * Returns { boxes: [{el, x, y, w, h, col}], edges: [{from, to, x, y}],
+ *           separators: [{y, kind}], columns, width, height }
+ * with `from` / `to` being element IDs and (x, y) the edge's waypoint: the
+ * connector leaves the parent's right side, runs down a trunk at x and enters
+ * the child's left side at y. Coordinates start at (0, 0).
  */
-function layoutTree(elements) {
+function layoutTree(elements, rankOf) {
   var byId = {};
   elements.forEach(function(el) { byId[el.id] = el; });
 
@@ -53,63 +66,66 @@ function layoutTree(elements) {
     var kids = (children[el.id] || []).filter(function(c) { return !visited[c.id]; });
     return { el: el, kids: kids.map(build) };
   }
-  var trees = roots.map(build);
+  function isMain(el) { return el.type === 'organization' && el.parent === undefined; }
+  var main = roots.filter(isMain).map(build);
+  var unplaced = roots.filter(function(el) { return !isMain(el); }).map(build);
   // Elements not reachable from a root sit in a parent cycle: each unplaced
   // one starts a tree of its own, in export order.
   elements.forEach(function(el) {
-    if (!visited[el.id]) trees.push(build(el));
+    if (!visited[el.id]) unplaced.push(build(el));
   });
 
-  function measure(n) {
-    n.kids.forEach(measure);
-    n.stacked = n.kids.length > 0 && n.kids.every(function(k) { return k.kids.length === 0; });
-    if (n.kids.length === 0) {
-      n.w = BOX_W;
-      n.h = BOX_H;
-    } else if (n.stacked) {
-      n.w = STACK_INDENT + BOX_W;
-      n.h = BOX_H + n.kids.length * (BOX_H + STACK_GAP) + (V_GAP / 2 - STACK_GAP);
-    } else {
-      var rowW = 0, rowH = 0;
-      n.kids.forEach(function(k, i) { rowW += k.w + (i > 0 ? H_GAP : 0); rowH = Math.max(rowH, k.h); });
-      n.w = Math.max(BOX_W, rowW);
-      n.h = BOX_H + V_GAP + rowH;
-    }
+  function gapAbove(n) {
+    var r = rankOf(n.el.type);
+    return r !== null && r <= 1 ? SYSTEM_GAP : ROW_GAP;
   }
 
-  var boxes = [], edges = [];
-  function place(n, x, y) {
-    if (n.stacked) {
-      boxes.push({ el: n.el, x: x, y: y, w: BOX_W, h: BOX_H });
-      var cy = y + BOX_H + V_GAP / 2;
-      n.kids.forEach(function(k) {
-        place(k, x + STACK_INDENT, cy);
-        edges.push({ from: n.el.id, to: k.el.id, stacked: true });
-        cy += BOX_H + STACK_GAP;
-      });
-      return;
-    }
-    var rowW = 0;
-    n.kids.forEach(function(k, i) { rowW += k.w + (i > 0 ? H_GAP : 0); });
-    boxes.push({ el: n.el, x: x + (n.w - BOX_W) / 2, y: y, w: BOX_W, h: BOX_H });
-    var cx = x + (n.w - rowW) / 2;
-    n.kids.forEach(function(k) {
-      place(k, cx, y + BOX_H + V_GAP);
-      edges.push({ from: n.el.id, to: k.el.id, stacked: false });
-      cx += k.w + H_GAP;
+  var boxes = [], edges = [], columns = 0;
+  // Places the subtree with its top at y; returns the subtree's bottom.
+  function place(n, col, y) {
+    columns = Math.max(columns, col + 1);
+    boxes.push({ el: n.el, x: col * COL_W, y: y, w: BOX_W, h: BOX_H, col: col });
+    var bottom = y + BOX_H, cy = y;
+    n.kids.forEach(function(k, i) {
+      if (i > 0) cy = bottom + gapAbove(k);
+      var r = rankOf(k.el.type);
+      bottom = place(k, Math.max(r === null ? 0 : r, col + 1), cy);
+      edges.push({ from: n.el.id, to: k.el.id, x: col * COL_W + BOX_W + COL_GAP / 2, y: cy + BOX_H / 2 });
     });
+    return bottom;
+  }
+  function placeTree(t, y) {
+    var r = rankOf(t.el.type);
+    return place(t, r === null ? 0 : r, y);
   }
 
-  var x = 0, height = 0;
-  trees.forEach(function(t, i) {
-    measure(t);
-    if (i > 0) x += ROOT_GAP;
-    place(t, x, 0);
-    x += t.w;
-    height = Math.max(height, t.h);
+  var separators = [], y = 0;
+  main.forEach(function(t, i) {
+    if (i > 0) {
+      separators.push({ y: y + ORG_GAP / 2, kind: 'org' });
+      y += ORG_GAP;
+    }
+    y = placeTree(t, y);
+  });
+  unplaced.forEach(function(t, i) {
+    if (i === 0) {
+      if (main.length) {
+        separators.push({ y: y + ORG_GAP / 2, kind: 'unplaced' });
+        y += ORG_GAP / 2;
+      } else {
+        separators.push({ y: 0, kind: 'unplaced' });
+      }
+      y += LABEL_H;
+    } else {
+      y += SYSTEM_GAP;
+    }
+    y = placeTree(t, y);
   });
 
-  return { boxes: boxes, edges: edges, width: x, height: height };
+  return {
+    boxes: boxes, edges: edges, separators: separators, columns: columns,
+    width: columns ? columns * COL_W - COL_GAP : 0, height: y,
+  };
 }
 
 /**
@@ -174,7 +190,7 @@ function render(ui, sp, model, meta) {
   });
 
   var issues = findingsByElement(model, sp);
-  var layout = layoutTree(model.elements);
+  var layout = layoutTree(model.elements, sp.getLevelRank);
 
   var page = _findModelPage(ui, sp);
   if (!page) page = ui.insertPage(ui.createPage(PAGE_NAME, ui.createPageId()));
@@ -213,6 +229,28 @@ function render(ui, sp, model, meta) {
              '<br><i>Generated page — re-created by “Generate model page”; edits here are lost.</i>',
     }), 0, 0, Math.max(520, layout.width), 60,
       'text;html=1;align=left;verticalAlign=top;whiteSpace=wrap;fontColor=#555555;fontSize=11;');
+
+    // Column headings: the level(s) of each rank.
+    for (var c = 0; c < layout.columns; c++) {
+      graph.insertVertex(parent, null, value({ label: esc(_rankLabel(sp, c)) }),
+        c * COL_W, HEADER_Y, BOX_W, 20,
+        'text;html=1;align=center;verticalAlign=middle;fontStyle=1;fontSize=11;fontColor=#555555;' +
+        'strokeColor=none;fillColor=none;');
+    }
+    _insertRule(graph, value({}), HEADER_Y + 24, layout.width, 'strokeColor=#bbbbbb;');
+
+    // Separator rules between organizations and above the unplaced section.
+    layout.separators.forEach(function(sep) {
+      _insertRule(graph, value({}), TOP + sep.y, layout.width,
+        sep.kind === 'org' ? 'strokeColor=#9673a6;strokeWidth=2;' : 'strokeColor=#999999;dashed=1;');
+      if (sep.kind === 'unplaced') {
+        graph.insertVertex(parent, null, value({
+          label: '<b>Unplaced</b> — no parent, an unresolved parent or a parent cycle',
+        }), 0, TOP + sep.y + 2, Math.max(520, layout.width), LABEL_H - 4,
+          'text;html=1;align=left;verticalAlign=middle;fontSize=11;fontColor=#555555;' +
+          'strokeColor=none;fillColor=none;');
+      }
+    });
 
     var cellOf = {};
     layout.boxes.forEach(function(b) {
@@ -254,12 +292,14 @@ function render(ui, sp, model, meta) {
       }), b.x, TOP + b.y, b.w, b.h, style);
     });
 
+    // Side-to-side elbow through the waypoint: right side of the parent,
+    // down the trunk at e.x, into the left side of the child at e.y.
     layout.edges.forEach(function(e) {
-      var style = 'edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=none;strokeColor=#888888;';
-      style += e.stacked
-        ? 'exitX=' + (STACK_INDENT / 2 / BOX_W) + ';exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;'
-        : 'exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;';
-      graph.insertEdge(parent, null, value({}), cellOf[e.from], cellOf[e.to], style);
+      var edge = graph.insertEdge(parent, null, value({}), cellOf[e.from], cellOf[e.to],
+        'edgeStyle=elbowEdgeStyle;elbow=horizontal;rounded=0;html=1;endArrow=none;strokeColor=#888888;');
+      var g = edge.geometry.clone();
+      g.points = [new mxPoint(e.x, TOP + e.y)];
+      gm.setGeometry(edge, g);
     });
   } finally {
     gm.endUpdate();
@@ -281,6 +321,23 @@ function pageLink(where) {
     { select: { cells: where.cells } },
     { scroll: { cells: where.cells } },
   ] });
+}
+
+/** Inserts a free-standing horizontal rule across the page at y. */
+function _insertRule(graph, value, y, width, style) {
+  var line = new mxCell(value, new mxGeometry(), 'endArrow=none;html=1;' + style);
+  line.edge = true;
+  line.geometry.relative = true;
+  line.geometry.setTerminalPoint(new mxPoint(0, y), true);
+  line.geometry.setTerminalPoint(new mxPoint(Math.max(520, width), y), false);
+  graph.addCell(line, graph.getDefaultParent());
+}
+
+/** Column heading for a level rank: the group label, or the level's label. */
+function _rankLabel(sp, rank) {
+  if (sp.RANK_GROUP_LABELS[rank]) return sp.RANK_GROUP_LABELS[rank];
+  var def = sp.LEVELS.filter(function(l) { return l.rank === rank; })[0];
+  return def ? def.label : '';
 }
 
 /** The existing model page, or null. */
