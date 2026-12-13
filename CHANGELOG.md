@@ -4,7 +4,7 @@ All notable changes to the DrawIO Architecture Properties Plugin are documented 
 
 ---
 
-## [Unreleased]
+## [1.18.0] — 2026-12-13
 
 ### Changed
 - **Model page drawn left to right** — the generated *Architecture Model* page is now a left-to-right tree, so large models no longer make it too wide: one column per level (Organization, Software System, Workflow / Tier, Service, Node) under a row of column headings, one row per leaf, each parent level with its first child. The width is fixed by the number of levels; only the height grows. Organizations are drawn one below the other with a rule between them, and Software Systems are spaced apart. Elements without a valid parent, with an unresolved parent or in a parent cycle are gathered in an *Unplaced* section at the end instead of extra trees to the right. Boxes are unchanged (specs §10.9).
