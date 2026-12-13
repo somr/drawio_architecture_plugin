@@ -5,6 +5,9 @@ var TechnologyRegistry     = require('./TechnologyRegistry');
 var ValidationReportDialog = require('./ValidationReportDialog');
 var SyncPreviewDialog      = require('./SyncPreviewDialog');
 var ModelDiagram           = require('./ModelDiagram');
+var FlowViews              = require('./FlowViews');
+var FlowDiagram            = require('./FlowDiagram');
+var GeneratedPage          = require('./GeneratedPage');
 
 /**
  * ArchitectureReport — export, validation and Confluence push of the whole
@@ -53,22 +56,35 @@ ArchitectureReport.prototype.validate = function(onStatus) {
 };
 
 /**
- * "Generate model page" (specs §10.9): builds the model and (re)draws it as
- * a hierarchy tree on the generated model page.
+ * "Generate model page" (specs §10.9, §10.10): builds the model and (re)draws
+ * it as a hierarchy tree on the generated model page, and its flows on the
+ * two flow pages after it. Each page is one undo step. Ends on the model page.
  */
 ArchitectureReport.prototype.generateModelPage = function(onStatus) {
+  var ui = this.ui, sp = this.shapeProps;
   var model = this._build();
   if (model.elements.length === 0) {
     onStatus(NO_ELEMENTS, true);
     return;
   }
-  var res = ModelDiagram.render(this.ui, this.shapeProps, model, {
-    source:    _fileTitle(this.ui),
-    generated: _today(),
-  });
+  var meta = { source: _fileTitle(ui), generated: _today() };
+  // Before any generated page is created, so none of them is listed.
+  var pagesOf = GeneratedPage.pagesOfElements(ui, sp);
+
+  var res = ModelDiagram.render(ui, sp, model, meta, pagesOf);
+  var sv = FlowViews.buildView(model, 'system', sp.getLevelRank);
+  var tv = FlowViews.buildView(model, 'tier', sp.getLevelRank);
+  var at = ui.getPageIndex ? ui.getPageIndex(res.page) : null;
+  FlowDiagram.render(ui, sp, model, meta, sv, FlowViews.layoutSystemView(sv),
+                     { pagesOf: pagesOf, index: at === null ? undefined : at + 1 });
+  FlowDiagram.render(ui, sp, model, meta, tv, FlowViews.layoutTierView(tv, sv),
+                     { pagesOf: pagesOf, index: at === null ? undefined : at + 2 });
+
+  ui.selectPage(res.page);
+  ui.editor.graph.scrollCellToVisible(res.title);
   var c = res.counts;
-  onStatus('Model page updated: ' + res.elements + ' elements, ' + c.error + ' error(s), ' +
-           c.warning + ' warning(s).', false);
+  onStatus('Model pages updated: ' + res.elements + ' elements, ' + model.flows.length + ' flows, ' +
+           c.error + ' error(s), ' + c.warning + ' warning(s).', false);
 };
 
 /**

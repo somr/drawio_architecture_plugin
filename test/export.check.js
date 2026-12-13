@@ -358,6 +358,23 @@ assert.strictEqual(m4.elements.filter(function(e) { return e.id === 'svc'; })[0]
   assert.deepStrictEqual(xy.lifted_from.map(function(e) { return e.from; }), ['node-a']);
   assert.strictEqual(m.findings.filter(function(f) { return f.code === 'PP-012'; }).length, 1);
 
+  // Underlying flows (specs §10.10.1): each direct flow, then its lifted
+  // entries, in flow order; the superseded entry is not among them.
+  function srcKey(s) {
+    return s.kind + ' ' + s.from + '>' + s.to + (s.id ? ' #' + s.id : '') + (s.description ? ' "' + s.description + '"' : '') +
+      ' [' + s.refs.map(function(r) { return r.pageName; }).join(',') + ']';
+  }
+  assert.deepStrictEqual(m.flowSources.map(srcKey), [
+    'direct system-x>system-y #x-to-y [Lift]',
+    'lifted node-a>system-y [Lift]',
+    'direct service-xa>service-xb [Lift]',
+    'direct service-xa>service-y1 [Lift]',
+    'direct service-xb>service-xa [Lift]',
+  ]);
+  m.flowSources.forEach(function(s) { s.refs.forEach(function(r) { assert(r.cell.edge && r.page); }); });
+  assert.strictEqual(AM.toYaml(m).indexOf('_occ'), -1, 'internal fields stay out of the YAML');
+  assert(!m.flows.some(function(f) { return f._occ; }), 'public flows carry no connectors');
+
   // Only superseded entries and no declared connector → the flow disappears.
   var S = makePage('S');
   var so = S.shape('o', 'O', 'organization');

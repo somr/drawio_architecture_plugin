@@ -11,6 +11,10 @@ var SEVERITY_ORDER = { error: 0, warning: 1, advisory: 2 };
  * Returns {
  *   elements: [ {id, name, type, parent?, technology?, provisioning?, description?} ],
  *   flows:    [ {id?, from, to, declared?, description?, lifted_from?: [{id?, from, to, description?}]} ],
+ *   flowSources: [ {kind: 'direct' | 'lifted', from, to, id?, description?, refs: [{page, pageName, cell}]} ],
+ *            — the underlying flows of the flow pages (specs §10.10.1): each
+ *              flow drawn directly, then its lifted entries (original ends);
+ *              in flow order. Not part of the YAML.
  *   findings: [ {severity, code, message, refs: [{page, pageName, cell}]} ],
  *   liftCandidates: [ {page, pageName, cell, from, to, fromType, toType,
  *                      lifted?: {from, to}, reason?, supersededBy?: {from, to}} ],
@@ -391,14 +395,14 @@ function buildModel(ui, sp, registry) {
   pairOrder.forEach(function(key) {
     var pair = pairs[key];
     if (pair.occ.length === 0 && pair.liftedOrder.length === 0) return;   // all lifts superseded
-    var flow = { from: pair.from, to: pair.to };
+    var flow = { from: pair.from, to: pair.to, _occ: pair.occ };
     idAndDescription(pair.occ, 'Flow "' + pair.from + '" → "' + pair.to + '"', flow);
     if (pair.occ.length === 0) flow.declared = false;
 
     if (pair.liftedOrder.length) {
       flow.lifted_from = pair.liftedOrder.map(function(lkey) {
         var e = pair.lifted[lkey];
-        var entry = { from: e.from, to: e.to };
+        var entry = { from: e.from, to: e.to, _occ: e.occ };
         idAndDescription(e.occ, 'Lifted connection "' + e.from + '" → "' + e.to + '"', entry);
         report('advisory', 'PP-010', 'Connection "' + e.from + '" → "' + e.to + '" (' +
                sp.getLevelLabel(elements[e.from].type) + ' → ' + sp.getLevelLabel(elements[e.to].type) +
@@ -539,9 +543,18 @@ function buildModel(ui, sp, registry) {
 
   findings.sort(function(a, b) { return SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]; });
 
+  // Underlying flows for the flow pages (specs §10.10.1): each flow drawn
+  // directly and each lifted entry, with the connectors behind it.
+  var flowSources = [];
+  flows.forEach(function(f) {
+    if (f._occ.length) flowSources.push(_flowSource('direct', f, f._occ));
+    (f.lifted_from || []).forEach(function(e) { flowSources.push(_flowSource('lifted', e, e._occ)); });
+  });
+
   return {
     elements: ordered.map(function(id) { return _publicElement(elements[id]); }),
     flows:    flows.map(_publicFlow),
+    flowSources: flowSources,
     findings: findings,
     liftCandidates: liftCandidates,
     registry: registry ? { name: registry.name, version: registry.version } : null,
@@ -582,6 +595,14 @@ function _publicFlow(f) {
   if (f.declared === false) out.declared = false;
   if (f.description !== undefined) out.description = f.description;
   if (f.lifted_from) out.lifted_from = f.lifted_from.map(_publicFlow);
+  return out;
+}
+
+function _flowSource(kind, f, occ) {
+  var out = { kind: kind, from: f.from, to: f.to };
+  if (f.id !== undefined) out.id = f.id;
+  if (f.description !== undefined) out.description = f.description;
+  out.refs = occ.map(function(o) { return { page: o.page, pageName: o.pageName, cell: o.cell }; });
   return out;
 }
 

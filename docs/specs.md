@@ -424,7 +424,7 @@ Three buttons are shown at the bottom of the Properties tab **only when nothing 
 |---|---|
 | **Export architecture YAML** | Builds and validates the model (10.3–10.7), shows the validation report if there are findings, then offers the YAML file for saving (10.2). |
 | **Validate model** | Builds and validates the model and shows the validation report (10.7). Writes nothing. |
-| **Generate model page** | Builds and validates the model and draws it as a left-to-right hierarchy tree on the generated model page (10.9). |
+| **Generate model page** | Builds and validates the model and draws it as a left-to-right hierarchy tree on the generated model page (10.9), and its flows on the two generated flow pages (10.10). |
 
 ### 10.2 Output file
 
@@ -724,7 +724,7 @@ Messages are shown in the panel status line next to the button.
 - **Organizations** are drawn one below the other, in export order, 70 px apart, with a full-width rule (purple, 2 px) between them.
 - **Unplaced.** Every other tree — an element without a parent that is not an Organization (`HIER-001`), with an unresolved parent (`REF-001`) or in a parent cycle (`HIER-004`) — goes into a final section headed *Unplaced* below a dashed rule, one tree below the other, each starting in its own level's column.
 
-Flows are not drawn.
+Flows are not drawn on this page; they have pages of their own (10.10).
 
 **Box.** Name (bold), level and ID; for Nodes also technology · provisioning. Fill colour by level. When the element has findings (a finding whose shapes include one carrying the element's ID — flow findings are therefore not shown), the border is red for errors, orange for warnings or blue for advisories (the worst one counts), and a line gives the count of the worst severity. The tooltip holds the description, the pages the element is drawn on and the full finding messages. Each page name in the tooltip is a link: clicking it opens that page with the element's shapes on it selected and scrolled into view. The box's own link does the same for the first page the element is drawn on. Both are DrawIO action links (`data:action/json,…` with `open`, `select` and `scroll` actions).
 
@@ -734,6 +734,81 @@ Flows are not drawn.
 |-----------|-----------|
 | No eligible shapes in the file | "No shapes with ID, Name and Level found in this file." The page is not touched. |
 | Page drawn | "Model page updated: N elements, E error(s), W warning(s)." |
+
+### 10.10 Generated flow pages
+
+Each run of **Generate model page** (10.1) also draws the model's flows, one abstraction level per page, after the model page:
+
+| Page | View level | Key prefix |
+|---|---|---|
+| **Flows – Software Systems** | Software System | `S` |
+| **Flows – Workflow / Tier** | Workflow and Tier (same rank, section 4) | `W` |
+
+Both pages behave like the model page (10.9): re-created on every run (added after the model page the first time, wiped and redrawn afterwards; each page's wipe and redraw is one undo step, because every DrawIO page has its own graph model, and DrawIO records each switch between the pages as an undo step too; the model page is shown at the end), output only, and skipped wherever the plugin reads pages. Every cell carries `pp_model_view`, with the value `flows-system` or `flows-tier` (the tree page keeps `1`); a page with any non-empty `pp_model_view` is a generated page. Flows are **pairs only**: a page never draws a multi-step route (A → B → C) as one thing; two edges that meet at B say only that both dependencies exist.
+
+#### 10.10.1 Underlying flows and projection
+
+The page is built from the **underlying flows** of the export (10.5):
+
+- each exported flow drawn directly — the merged connectors of one `(from, to)` pair, with the flow's `id` and `description`;
+- each `lifted_from` entry of a lifted flow (10.5.1), with its original, cross-level ends.
+
+Flows and entries that are not exported (`FLOW-001`, `FLOW-009`, `FLOW-010`, `PP-011`, superseded lifts `PP-012`) are not drawn.
+
+**Projection.** For a view level, each end of an underlying flow climbs the merged `parent` chain (10.4) until it reaches an element at the view level's rank — the metamodel's upward projection (§7.1), computed here for display only. The YAML export is unchanged and the consistency rules between levels (`FLOW-002` … `FLOW-007`) are still not checked (10.7).
+
+| Ends after climbing | Effect in this view |
+|---|---|
+| Two different elements at the view level | Part of the edge between them, in the flow's direction. |
+| The same element | An **internal flow** of that element: counted on its box, no edge. |
+| An end is above the view level (e.g. a Software System end in the Workflow / Tier view) | Not in this view (it is in the higher view). |
+| Workflow / Tier view only: an end climbs from a Node directly in a Software System (section 4) to that System without meeting a Workflow or Tier | The end attaches to the System's container (10.10.3). Never counts as declared. |
+| An element on the way has no exported parent, or is in a parent cycle | Not drawn in this view; counted in the title as *not placed*. |
+
+The **kind** of an underlying flow in a view is:
+
+- **declared** — a flow drawn directly with both ends at the view level;
+- **lifted** — a `lifted_from` entry;
+- **projected** — a flow drawn directly at a lower level.
+
+#### 10.10.2 Edges
+
+One edge per **ordered pair** of boxes: `X → Y` and `Y → X` are two connectors, drawn side by side with an offset so they never overlap, each with its own key.
+
+- **Key.** `S1, S2, …` on the Software System page, `W1, W2, …` on the Workflow / Tier page, assigned in order of the `from` element's ID, then the `to` element's ID. Keys only change when edges are added or removed.
+- **Label.** The key, then — when the edge has one underlying flow — its description (or its `id` when there is no description), otherwise *N flows*.
+- **Weight.** Stroke width 1 px for one underlying flow, 2 px for 2–4, 3 px for 5 or more.
+- **Style.** Solid when at least one underlying flow is *declared*; dashed when the edge exists only through lifted or projected flows (the view-level counterpart of `declared: false`, 10.6.3).
+- **Colour.** As box borders (10.9): red when a connector of an underlying flow has an error finding, orange for a warning; grey otherwise. Advisories are not shown (every lifted connector has `PP-010`).
+- **Tooltip.** The edge's key block (10.10.4) with page links, at most 25 rows; longer blocks end with *… N more — see S3 in the key table*. The table itself is always complete.
+- **Link.** Clicking the edge selects its block in the key table and scrolls to it; the block's heading links back to the edge.
+
+#### 10.10.3 Boxes and layout
+
+Every exported element of the view level is drawn, whether or not it takes part in a flow, so isolated elements stand out.
+
+- **Box.** As on the model page (10.9): name, level, ID, fill colour by level, finding border and tooltip, link to the pages it is drawn on. Plus a line *N internal flows* when it has any; its tooltip lists them (original pair, ID, description).
+- **Software System page.** One box per Software System, the Organization's name under the ID. Organizations are not drawn as containers. Boxes are laid out left to right in layers so that most edges point right; boxes without any edge are placed in a row below.
+- **Workflow / Tier page.** Each Software System is drawn as a container holding its Workflow and Tier boxes, also when it has none (it can still be the end of a shared Node's flows). Containers follow the order of the Software System page so both pages look alike; boxes inside a container are laid out left to right by their flows. Workflows and Tiers without a placed System go into a final *Unplaced* container.
+
+#### 10.10.4 Key table
+
+Below the diagram, one block per key, in key order:
+
+- **Heading:** key, `from` name → `to` name (IDs), *declared* or *derived*, number of underlying flows.
+- **One row per underlying flow:** original `from` → `to` (names, IDs and levels), flow `id`, description, kind (declared / lifted / projected), and the pages it is drawn on. Each row is a cell of its own: clicking it opens the first page with the flow's connector(s) selected, and its tooltip links every page (as on the model page, 10.9). DrawIO does not follow action links written inside a label, so the page names in the row are plain text. A long description is shortened in the row and shown in full in the tooltip.
+
+Rows are ordered declared first, then lifted, then projected, each by original `from`, then `to`.
+
+A short legend under the title explains solid / dashed, stroke width and colours.
+
+**Title** above the diagram: file name, date, view level, number of boxes, edges and underlying flows, the number *not placed* when there are any, and a note that the page is generated.
+
+| Condition | Behaviour |
+|---|---|
+| No eligible shapes in the file | No page is touched (10.9). |
+| No flows at all | The flow pages are still drawn, with all boxes and the note *No flows in this model.* |
+| Pages drawn | "Model pages updated: N elements, F flows, E error(s), W warning(s)." |
 
 ---
 

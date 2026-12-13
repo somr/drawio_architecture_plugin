@@ -97,6 +97,22 @@ src/ModelDiagram.js       Generated "Architecture Model" page: pure left-to-
                            page is wiped and redrawn each run; its cells carry pp_model_view,
                            so forEachPage skips the page (specs §10.9).
 
+src/FlowViews.js          Pure flow pages model (specs §10.10): buildView
+                           projects model.flowSources onto the Software System
+                           or Workflow / Tier level (keys S1… / W1…, internal
+                           flows, not placed) + layered left-to-right layout
+                           (layoutLayered, System containers on the tier view).
+
+src/FlowDiagram.js        Renders one flow view on its generated page: boxes,
+                           one keyed edge per ordered pair (parallel offsets),
+                           key table with one cell per row (row links open the
+                           connectors' page).
+
+src/GeneratedPage.js      Helpers shared by ModelDiagram and FlowDiagram: find /
+                           create a generated page by its pp_model_view kind,
+                           wipe, marked values, page links, element boxes,
+                           findings per element / connector.
+
 src/ValidationReportDialog.js  Findings modal; clicking a row navigates to
                            the page + cell.
 
@@ -106,7 +122,7 @@ src/ConfluenceUploader.js  Confluence credential management, page URL
 
 ### Property storage
 
-Custom properties are stored as XML attributes on the cell's value node — the same mechanism DrawIO uses natively. Keys: `prop_id`, `prop_name`, `prop_level`, `prop_description`, `prop_parent`, `properties_ignored`, `prop_tags`, plus the Node-only `prop_technology` and `prop_provisioning`, and the connector-only `prop_flow_lift` (lifted cross-level flows, specs §10.5.1).
+Custom properties are stored as XML attributes on the cell's value node — the same mechanism DrawIO uses natively. Keys: `prop_id`, `prop_name`, `prop_level`, `prop_description`, `prop_parent`, `properties_ignored`, `prop_tags`, plus the Node-only `prop_technology` and `prop_provisioning`, and the connector-only `prop_flow_lift` (lifted cross-level flows, specs §10.5.1). Generated pages mark every cell with `pp_model_view` (`1` = model tree, `flows-system`, `flows-tier`); any non-empty value makes the page invisible to `forEachPage`.
 
 - **Identity:** `prop_id` is the element's stable ID (required for shapes, optional for connectors). The same ID on several pages = the same element; the export merges them.
 - **Hierarchy:** level slugs and their legal parents are defined in `ShapeProperties.LEVELS` (`parents` arrays — the single source of truth; a Node may sit in a Service or directly in a Software System). `rank` is only for ordering and the same-level rule on flows. Parent resolution: nearest eligible container in the model tree if its level is a legal parent (no climbing past a wrong-level one), else `prop_parent` (`resolveParent` / `getParentContainer`).

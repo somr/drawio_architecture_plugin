@@ -8,8 +8,10 @@ node test/model.check.js    # ShapeProperties + TechnologyRegistry: hierarchy, I
                             # parent resolution, adoption, sync props, flow checks
 node test/export.check.js   # ArchitectureModel: metamodel §18 example over two pages
                             # (zero findings, YAML layout) + every validation code
-node test/modelpage.check.js # ModelDiagram left-to-right tree layout + model page skipped by forEachPage
+node test/modelpage.check.js # ModelDiagram left-to-right tree layout + generated pages skipped by forEachPage
 node test/search.check.js    # ShapeSearch: entries collected, ranking, accents/separators, fuzzy
+node test/flowpage.check.js  # FlowViews: projection per view level, keys, internal flows,
+                             # containers, layered layout; FlowDiagram edge anchors
 ```
 
 Each prints `all … checks passed` or throws on the first failed assertion.

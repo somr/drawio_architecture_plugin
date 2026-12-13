@@ -89,15 +89,19 @@ assert.strictEqual(e.width, 0);
 // forEachPage skips the generated page.
 function El(a) { this.a = a; }
 El.prototype.getAttribute = function(k) { return this.a[k] === undefined ? null : this.a[k]; };
-function page(name, marked) {
-  var layer = { children: [{ vertex: true, value: new El(marked ? { pp_model_view: '1' } : { prop_id: 'x' }) }] };
+function page(name, marker) {
+  var layer = { children: [{ vertex: true, value: new El(marker ? { pp_model_view: marker } : { prop_id: 'x' }) }] };
   return { getName: function() { return name; }, root: { children: [layer] } };
 }
-var p1 = page('A', false), p2 = page('Model', true), p3 = page('C', false);
-var fakeUi = { pages: [p1, p2, p3], currentPage: p1, editor: { graph: { model: { root: p1.root } } } };
+var p1 = page('A'), p2 = page('Model', '1'), p3 = page('C'),
+    p4 = page('Flows S', 'flows-system'), p5 = page('Flows W', 'flows-tier');
+var fakeUi = { pages: [p1, p2, p3, p4, p5], currentPage: p1, editor: { graph: { model: { root: p1.root } } } };
 var seen = [];
 sp.forEachPage(fakeUi, function(pg, name) { seen.push(name); });
-assert.deepStrictEqual(seen, ['A', 'C']);
-assert(sp.isModelViewPage(fakeUi, p2) && !sp.isModelViewPage(fakeUi, p1));
+assert.deepStrictEqual(seen, ['A', 'C'], 'model and flow pages skipped');
+assert(sp.isModelViewPage(fakeUi, p2) && sp.isModelViewPage(fakeUi, p4) && !sp.isModelViewPage(fakeUi, p1));
+assert.deepStrictEqual([p1, p2, p4, p5].map(function(p) { return sp.getModelViewKind(fakeUi, p); }),
+  [null, sp.MODEL_VIEW_TREE, sp.MODEL_VIEW_FLOWS_SYSTEM, sp.MODEL_VIEW_FLOWS_TIER]);
+assert(sp.isModelViewCell(p5.root.children[0].children[0]), 'flow page cells are generated cells');
 
 console.log('all model page checks passed');

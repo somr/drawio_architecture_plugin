@@ -4,6 +4,13 @@ All notable changes to the DrawIO Architecture Properties Plugin are documented 
 
 ---
 
+## [Unreleased]
+
+### Added
+- **Flow pages** — *Generate model page* also draws the model's flows on two more generated pages, *Flows – Software Systems* and *Flows – Workflow / Tier*. Flows drawn at lower levels and lifted connectors are projected up to the page's level. Each ordered pair of boxes gets one connector per direction with a key (`S1…` / `W1…`): solid when a flow is drawn at that level, dashed when it only exists through lower-level or lifted flows, thicker for more flows, red / orange when a connector has an error / warning. A key table under the diagram lists each key's underlying flows with their kind (declared, lifted, projected); clicking a row opens the page with its connectors selected, and an edge and its block link to each other. Boxes show *N internal flows*; on the Workflow / Tier page every Software System is a container, and flows of Nodes directly in a system attach to it. Only pairs are drawn, never multi-step routes (specs §10.10).
+
+---
+
 ## [1.18.0] — 2026-12-13
 
 ### Changed

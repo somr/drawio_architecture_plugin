@@ -689,27 +689,44 @@ function _pageName(page) {
   return page.getName ? page.getName() : (page.name || '(unnamed page)');
 }
 
-/** True when the cell belongs to the generated model page (specs §10.9). */
+/**
+ * Values of PROP_MODEL_VIEW, one per generated page: the model tree (specs
+ * §10.9) and the two flow pages (specs §10.10).
+ */
+var MODEL_VIEW_TREE         = '1';
+var MODEL_VIEW_FLOWS_SYSTEM = 'flows-system';
+var MODEL_VIEW_FLOWS_TIER   = 'flows-tier';
+
+/** True when the cell belongs to a generated page (specs §10.9, §10.10). */
 function isModelViewCell(cell) {
-  return getProperty(cell, PROP_MODEL_VIEW) === '1';
+  return !!getProperty(cell, PROP_MODEL_VIEW);
 }
 
-/** True when the page is the generated model page: a layer holds a marked cell. */
-function isModelViewPage(ui, page) {
+/**
+ * The kind of generated page (a MODEL_VIEW_* value) — the marker of the first
+ * marked cell on any layer — or null for an ordinary page.
+ */
+function getModelViewKind(ui, page) {
   var root = _pageRoot(ui, page);
   var layers = (root && root.children) || [];
   for (var i = 0; i < layers.length; i++) {
     var cells = layers[i].children || [];
     for (var j = 0; j < cells.length; j++) {
-      if (isModelViewCell(cells[j])) return true;
+      var kind = getProperty(cells[j], PROP_MODEL_VIEW);
+      if (kind) return kind;
     }
   }
-  return false;
+  return null;
+}
+
+/** True when the page is a generated page: a layer holds a marked cell. */
+function isModelViewPage(ui, page) {
+  return getModelViewKind(ui, page) !== null;
 }
 
 /**
  * Calls fn(page, pageName, root) for every page, in tab order, except the
- * generated model page (specs §10.9).
+ * generated pages (specs §10.9, §10.10).
  */
 function _forEachPage(ui, fn) {
   var pages = (ui && ui.pages && ui.pages.length) ? ui.pages : (ui && ui.currentPage ? [ui.currentPage] : []);
@@ -1109,7 +1126,11 @@ module.exports = {
   isFlowLifted,
   forEachPage: _forEachPage,
   PROP_MODEL_VIEW,
+  MODEL_VIEW_TREE,
+  MODEL_VIEW_FLOWS_SYSTEM,
+  MODEL_VIEW_FLOWS_TIER,
   isModelViewCell,
+  getModelViewKind,
   isModelViewPage,
   walkCells: _walk,
   getAbsoluteBounds,
