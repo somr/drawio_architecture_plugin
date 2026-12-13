@@ -4,6 +4,15 @@ All notable changes to the DrawIO Architecture Properties Plugin are documented 
 
 ---
 
+## [1.17.0] — 2026-12-13
+
+### Changed
+- **A container at the wrong level no longer sets the parent** — a shape drawn inside a container whose level cannot contain it (e.g. a Node inside a Tier, or a Service directly inside a Software System) no longer takes that container as its parent, and the plugin does not climb to the containers above it. The Parent field shows the **Parent picker** instead, with a note naming the container, so the shape can be given its real parent without being moved. Applies to every level (specs §4.3, §5.1).
+- **`HIER-001` names the wrong-level container** — when an element has no parent because it is drawn inside a container that cannot contain it, the finding names that container and its page, and links to the shape. Such shapes used to be reported as `HIER-002` (wrong parent level).
+- **Cross-page sync** copies the explicit parent to shapes inside a wrong-level container, as it already did for shapes outside any container.
+
+---
+
 ## [1.16.0] — 2026-11-25
 
 ### Added
